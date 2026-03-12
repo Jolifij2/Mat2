@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.SolverFoundation.Solvers;
+
+namespace LabWorkOptimization
+{
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.WriteLine(new string('=', 60));
+            Console.WriteLine("ВАРИАНТ 2");
+            Console.WriteLine(new string('=', 60));
+
+            // ЧАСТЬ 1: Графическое решение системы неравенств
+            Console.WriteLine("\nЧАСТЬ 1. Графическое решение системы неравенств:");
+            Console.WriteLine("а) x1 + x2 ≤ 5");
+            Console.WriteLine("   3x1 - x2 ≤ 3");
+            Console.WriteLine("   x1 ≥ 0, x2 ≥ 0");
+            Console.WriteLine("\nб) x1 - x2 ≤ 3");
+            Console.WriteLine("   x1 + x2 ≤ 9");
+            Console.WriteLine("   -x1 + x2 ≥ 3");
+            Console.WriteLine("   x1 + x2 ≥ 1.5");
+            Console.WriteLine("   x1 ≥ 0, x2 ≥ 0");
+
+            Console.WriteLine("\nПримечание: Для полного графического решения используйте специализированное ПО");
+            Console.WriteLine("или библиотеки для визуализации, такие как OxyPlot, LiveCharts и др.");
+
+            // ЧАСТЬ 2: Задача о мангалах
+            Console.WriteLine("\n" + new string('=', 60));
+            Console.WriteLine("ЧАСТЬ 2. Задача о мангалах");
+            Console.WriteLine(new string('=', 60));
+
+            Console.WriteLine("\nМатематическая модель:");
+            Console.WriteLine("Обозначим:");
+            Console.WriteLine("x1 - количество угольных мангалов");
+            Console.WriteLine("x2 - количество газовых мангалов");
+            Console.WriteLine("\nЦелевая функция (максимизация прибыли):");
+            Console.WriteLine("F(x) = 30x1 + 25x2 → max");
+            Console.WriteLine("\nОграничения по фонду времени:");
+            Console.WriteLine("1. Производство: 5x1 + 8x2 ≤ 2600");
+            Console.WriteLine("2. Сборка: 0.8x1 + 1.2x2 ≤ 400");
+            Console.WriteLine("3. Упаковка: 0.5x1 + 0.5x2 ≤ 200");
+            Console.WriteLine("4. Контракт: x1 ≥ 300 (угольные)");
+            Console.WriteLine("5. Контракт: x2 ≥ 300 (газовые)");
+
+            // Решение задачи линейного программирования
+            SolveLinearProgramming();
+
+            Console.WriteLine("\n" + new string('=', 60));
+        }
+
+        static void SolveLinearProgramming()
+        {
+            try
+            {
+                // Создание экземпляра решателя
+                var solver = InteriorPointSolver.Create();
+
+                // Добавление переменных
+                int x1, x2;
+                solver.AddVariable("x1", out x1);
+                solver.AddVariable("x2", out x2);
+
+                // Установка границ переменных
+                solver.SetBounds(x1, 300, double.PositiveInfinity); // x1 >= 300
+                solver.SetBounds(x2, 300, double.PositiveInfinity); // x2 >= 300
+
+                // Определение целевой функции (максимизация прибыли)
+                solver.AddRow("Profit");
+                solver.SetCoefficient("Profit", x1, -30); // Используем отрицательные коэффициенты для максимизации
+                solver.SetCoefficient("Profit", x2, -25);
+                solver.AddGoal("Profit", 0, true); // true означает минимизацию, но с отрицательными коэффициентами
+
+                // Добавление ограничений
+                // Производство: 5x1 + 8x2 ≤ 2600
+                solver.AddRow("Production");
+                solver.SetCoefficient("Production", x1, 5);
+                solver.SetCoefficient("Production", x2, 8);
+                solver.SetBounds("Production", double.NegativeInfinity, 2600);
+
+                // Сборка: 0.8x1 + 1.2x2 ≤ 400
+                solver.AddRow("Assembly");
+                solver.SetCoefficient("Assembly", x1, 0.8);
+                solver.SetCoefficient("Assembly", x2, 1.2);
+                solver.SetBounds("Assembly", double.NegativeInfinity, 400);
+
+                // Упаковка: 0.5x1 + 0.5x2 ≤ 200
+                solver.AddRow("Packaging");
+                solver.SetCoefficient("Packaging", x1, 0.5);
+                solver.SetCoefficient("Packaging", x2, 0.5);
+                solver.SetBounds("Packaging", double.NegativeInfinity, 200);
+
+                // Решение
+                InteriorPointSolverParams solverParams = new InteriorPointSolverParams();
+                solver.Solve(solverParams);
+
+                // Получение результатов
+                double optimalX1 = solver.GetValue(x1);
+                double optimalX2 = solver.GetValue(x2);
+                double optimalProfit = -solver.GetSolutionValue(0); // Меняем знак обратно
+
+                Console.WriteLine("\n" + new string('=', 40));
+                Console.WriteLine("РЕЗУЛЬТАТЫ РЕШЕНИЯ:");
+                Console.WriteLine(new string('=', 40));
+                Console.WriteLine($"Угольные мангалы (x1) = {optimalX1:F1} шт.");
+                Console.WriteLine($"Газовые мангалы (x2) = {optimalX2:F1} шт.");
+                Console.WriteLine($"Максимальная прибыль = {optimalProfit:F2} руб.");
+
+                // Проверка использования ресурсов
+                Console.WriteLine("\nИспользование ресурсов:");
+                Console.WriteLine($"Производство: {5 * optimalX1 + 8 * optimalX2:F1}/{2600} ч");
+                Console.WriteLine($"Сборка: {0.8 * optimalX1 + 1.2 * optimalX2:F1}/{400} ч");
+                Console.WriteLine($"Упаковка: {0.5 * optimalX1 + 0.5 * optimalX2:F1}/{200} ч");
+                Console.WriteLine($"Контракт угольные: {optimalX1:F1}/300 шт.");
+                Console.WriteLine($"Контракт газовые: {optimalX2:F1}/300 шт.");
+
+                // Определение активных ограничений
+                Console.WriteLine("\nАктивные ограничения:");
+                if (Math.Abs(5 * optimalX1 + 8 * optimalX2 - 2600) < 0.001)
+                    Console.WriteLine("- Производство (полное использование)");
+                if (Math.Abs(0.8 * optimalX1 + 1.2 * optimalX2 - 400) < 0.001)
+                    Console.WriteLine("- Сборка (полное использование)");
+                if (Math.Abs(0.5 * optimalX1 + 0.5 * optimalX2 - 200) < 0.001)
+                    Console.WriteLine("- Упаковка (полное использование)");
+                if (Math.Abs(optimalX1 - 300) < 0.001)
+                    Console.WriteLine("- Контракт угольные (минимальное значение)");
+                if (Math.Abs(optimalX2 - 300) < 0.001)
+                    Console.WriteLine("- Контракт газовые (минимальное значение)");
+
+                Console.WriteLine("\nПримечание: Для визуализации решения используйте библиотеки графиков");
+                Console.WriteLine("такие как OxyPlot, LiveCharts или MS Chart Controls.");
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка при решении: {ex.Message}");
+                Console.WriteLine("Попробуйте альтернативный метод решения:");
+
+                // Альтернативный метод - анализ угловых точек
+                AnalyzeCornerPoints();
+            }
+        }
+
+        static void AnalyzeCornerPoints()
+        {
+            Console.WriteLine("\nАнализ угловых точек допустимой области:");
+
+            // Перебираем возможные комбинации активных ограничений
+            var points = new List<(double x1, double x2, string description)>();
+
+            // Точка 1: Пересечение x1 = 300 и x2 = 300
+            points.Add((300, 300, "x1=300, x2=300"));
+
+            // Точка 2: Пересечение x1 = 300 и упаковка
+            if (0.5 * 300 + 0.5 * 300 <= 200)
+            {
+                double x2 = 300;
+                points.Add((300, x2, "x1=300, упаковка"));
+            }
+
+            // Точка 3: Пересечение x1 = 300 и сборка
+            if (0.8 * 300 + 1.2 * 300 <= 400)
+            {
+                double x2 = 300;
+                points.Add((300, x2, "x1=300, сборка"));
+            }
+
+            // Точка 4: Пересечение x1 = 300 и производство
+            if (5 * 300 + 8 * 300 <= 2600)
+            {
+                double x2 = 300;
+                points.Add((300, x2, "x1=300, производство"));
+            }
+
+            // Добавляем остальные допустимые комбинации вручную
+            points.Add((320, 300, "x1=320, x2=300 (проверка)"));
+            points.Add((300, 325, "x1=300, x2=325 (проверка)"));
+
+            // Расчет прибыли для каждой точки
+            Console.WriteLine("\nПрибыль в различных точках:");
+            double maxProfit = double.MinValue;
+            (double x1, double x2, string desc) optimal = (0, 0, "");
+
+            foreach (var point in points)
+            {
+                // Проверка всех ограничений
+                if (5 * point.x1 + 8 * point.x2 <= 2600 &&
+                    0.8 * point.x1 + 1.2 * point.x2 <= 400 &&
+                    0.5 * point.x1 + 0.5 * point.x2 <= 200 &&
+                    point.x1 >= 300 && point.x2 >= 300)
+                {
+                    double profit = 30 * point.x1 + 25 * point.x2;
+                    Console.WriteLine($"{point.description}: x1={point.x1:F1}, x2={point.x2:F1}, прибыль={profit:F2} руб.");
+
+                    if (profit > maxProfit)
+                    {
+                        maxProfit = profit;
+                        optimal = point;
+                    }
+                }
+            }
+
+            if (maxProfit > double.MinValue)
+            {
+                Console.WriteLine($"\nОптимальная точка: {optimal.desc}");
+                Console.WriteLine($"x1 = {optimal.x1:F1}, x2 = {optimal.x2:F1}");
+                Console.WriteLine($"Максимальная прибыль = {maxProfit:F2} руб.");
+            }
+            else
+            {
+                Console.WriteLine("Не найдено допустимых точек. Проверьте ограничения.");
+            }
+        }
+    }
+}
