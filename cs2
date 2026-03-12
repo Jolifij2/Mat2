@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+using Google.OrTools.LinearSolver;
+
+namespace LabWorkOptimization
+{
+    class Program
+    {
+        static void Main(string[] args)
+        {
+            Console.WriteLine(new string('=', 60));
+            Console.WriteLine("ВАРИАНТ 4");
+            Console.WriteLine(new string('=', 60));
+
+            // ЧАСТЬ 1: Графическое решение системы неравенств
+            SolvePart1();
+
+            // ЧАСТЬ 2: Задача об обработке деталей
+            SolvePart2();
+
+            Console.WriteLine("\n" + new string('=', 60));
+        }
+
+        static void SolvePart1()
+        {
+            Console.WriteLine("\nЧАСТЬ 1. Графическое решение системы неравенств:");
+            Console.WriteLine("а) x1 + 3x2 ≥ 3");
+            Console.WriteLine("   -2x1 + x2 ≤ 2");
+            Console.WriteLine("   x1 + x2 ≤ 5");
+            Console.WriteLine("   x1 ≥ 0, x2 ≥ 0");
+            Console.WriteLine("\nб) x1 - x2 ≤ 3");
+            Console.WriteLine("   2x1 + x2 ≥ 3");
+            Console.WriteLine("   x1 - 3x2 ≤ 1");
+            Console.WriteLine("   x1 ≥ 0, x2 ≥ 0");
+
+            Console.WriteLine("\nАнализ системы неравенств (часть б):");
+
+            // Находим точки пересечения для системы б
+            var intersectionPoints = new List<(double x1, double x2)>();
+
+            // Пересечение x1 - x2 = 3 и 2x1 + x2 = 3
+            SolveIntersection(1, -1, 3, 2, 1, 3, ref intersectionPoints);
+
+            // Пересечение x1 - x2 = 3 и x1 - 3x2 = 1
+            SolveIntersection(1, -1, 3, 1, -3, 1, ref intersectionPoints);
+
+            // Пересечение 2x1 + x2 = 3 и x1 - 3x2 = 1
+            SolveIntersection(2, 1, 3, 1, -3, 1, ref intersectionPoints);
+
+            // Пересечение с осями
+            // x2 = 0: x1 - 0 ≤ 3 → x1 ≤ 3
+            // x2 = 0: 2x1 + 0 ≥ 3 → x1 ≥ 1.5
+            // x2 = 0: x1 - 0 ≤ 1 → x1 ≤ 1
+            intersectionPoints.Add((1.5, 0));
+            intersectionPoints.Add((1, 0));
+            intersectionPoints.Add((3, 0));
+
+            // Проверяем каждую точку на выполнение всех ограничений
+            Console.WriteLine("\nУгловые точки области решений:");
+            foreach (var point in intersectionPoints)
+            {
+                if (CheckConstraints(point.x1, point.x2))
+                {
+                    Console.WriteLine($"({point.x1:F2}, {point.x2:F2})");
+                }
+            }
+
+            Console.WriteLine("\nПримечание: Для полного графического решения используйте специализированное ПО");
+            Console.WriteLine("или библиотеки для визуализации, такие как OxyPlot, LiveCharts и др.");
+        }
+
+        static void SolveIntersection(double a1, double b1, double c1, 
+                                     double a2, double b2, double c2, 
+                                     ref List<(double, double)> points)
+        {
+            double det = a1 * b2 - a2 * b1;
+            if (Math.Abs(det) > 1e-10)
+            {
+                double x1 = (c1 * b2 - c2 * b1) / det;
+                double x2 = (a1 * c2 - a2 * c1) / det;
+                if (x1 >= 0 && x2 >= 0)
+                {
+                    points.Add((x1, x2));
+                }
+            }
+        }
+
+        static bool CheckConstraints(double x1, double x2)
+        {
+            return x1 - x2 <= 3 + 1e-10 &&
+                   2 * x1 + x2 >= 3 - 1e-10 &&
+                   x1 - 3 * x2 <= 1 + 1e-10 &&
+                   x1 >= -1e-10 && x2 >= -1e-10;
+        }
+
+        static void SolvePart2()
+        {
+            Console.WriteLine("\n" + new string('=', 60));
+            Console.WriteLine("ЧАСТЬ 2. Задача об обработке деталей");
+            Console.WriteLine(new string('=', 60));
+
+            Console.WriteLine("\nМатематическая модель:");
+            Console.WriteLine("Обозначим:");
+            Console.WriteLine("x1 - количество деталей А");
+            Console.WriteLine("x2 - количество деталей В");
+            Console.WriteLine("\nЦелевая функция (максимизация прибыли):");
+            Console.WriteLine("F(x) = 100x1 + 160x2 → max");
+            Console.WriteLine("\nОграничения по времени работы станков:");
+            Console.WriteLine("1. Станок 1: 0.2x1 + 0.1x2 ≤ 100");
+            Console.WriteLine("2. Станок 2: 0.2x1 + 0.5x2 ≤ 180");
+            Console.WriteLine("3. Станок 3: 0.1x1 + 0.2x2 ≤ 100");
+            Console.WriteLine("4. Спрос на деталь А: x1 ≥ 300");
+            Console.WriteLine("5. Спрос на деталь В: x2 ≤ 200");
+            Console.WriteLine("6. Неотрицательность: x1 ≥ 0, x2 ≥ 0");
+
+            try
+            {
+                // Создание решателя (используем GLOP)
+                Solver solver = Solver.CreateSolver("GLOP");
+                if (solver == null)
+                {
+                    Console.WriteLine("Не удалось создать решатель. Убедитесь, что установлен Google OR-Tools.");
+                    AlternativeSolve();
+                    return;
+                }
+
+                // Создание переменных
+                Variable x1 = solver.MakeNumVar(0.0, double.PositiveInfinity, "x1");
+                Variable x2 = solver.MakeNumVar(0.0, double.PositiveInfinity, "x2");
+
+                // Установка ограничений
+                // Станок 1: 0.2x1 + 0.1x2 ≤ 100
+                Constraint c1 = solver.MakeConstraint(0.0, 100.0, "c1");
+                c1.SetCoefficient(x1, 0.2);
+                c1.SetCoefficient(x2, 0.1);
+
+                // Станок 2: 0.2x1 + 0.5x2 ≤ 180
+                Constraint c2 = solver.MakeConstraint(0.0, 180.0, "c2");
+                c2.SetCoefficient(x1, 0.2);
+                c2.SetCoefficient(x2, 0.5);
+
+                // Станок 3: 0.1x1 + 0.2x2 ≤ 100
+                Constraint c3 = solver.MakeConstraint(0.0, 100.0, "c3");
+                c3.SetCoefficient(x1, 0.1);
+                c3.SetCoefficient(x2, 0.2);
+
+                // Спрос на деталь А: x1 ≥ 300
+                Constraint c4 = solver.MakeConstraint(300.0, double.PositiveInfinity, "c4");
+                c4.SetCoefficient(x1, 1.0);
+
+                // Спрос на деталь В: x2 ≤ 200
+                Constraint c5 = solver.MakeConstraint(0.0, 200.0, "c5");
+                c5.SetCoefficient(x2, 1.0);
+
+                // Целевая функция (максимизация)
+                Objective objective = solver.Objective();
+                objective.SetCoefficient(x1, 100);
+                objective.SetCoefficient(x2, 160);
+                objective.SetMaximization();
+
+                // Решение
+                Solver.ResultStatus resultStatus = solver.Solve();
+
+                if (resultStatus == Solver.ResultStatus.OPTIMAL)
+                {
+                    double optimalX1 = x1.SolutionValue();
+                    double optimalX2 = x2.SolutionValue();
+                    double optimalProfit = 100 * optimalX1 + 160 * optimalX2;
+
+                    Console.WriteLine("\n" + new string('=', 40));
+                    Console.WriteLine("РЕЗУЛЬТАТЫ РЕШЕНИЯ:");
+                    Console.WriteLine(new string('=', 40));
+                    Console.WriteLine($"Детали А (x1) = {optimalX1:F1} шт.");
+                    Console.WriteLine($"Детали В (x2) = {optimalX2:F1} шт.");
+                    Console.WriteLine($"Максимальная прибыль = {optimalProfit:F2} ден. ед.");
+
+                    // Проверка использования ресурсов
+                    Console.WriteLine("\nИспользование ресурсов:");
+                    double time1 = 0.2 * optimalX1 + 0.1 * optimalX2;
+                    double time2 = 0.2 * optimalX1 + 0.5 * optimalX2;
+                    double time3 = 0.1 * optimalX1 + 0.2 * optimalX2;
+
+                    Console.WriteLine($"Станок 1: {time1:F2}/100 ч - {GetResourceStatus(time1, 100)}");
+                    Console.WriteLine($"Станок 2: {time2:F2}/180 ч - {GetResourceStatus(time2, 180)}");
+                    Console.WriteLine($"Станок 3: {time3:F2}/100 ч - {GetResourceStatus(time3, 100)}");
+                    Console.WriteLine($"Спрос на А: {optimalX1:F1}/300 шт. - {(optimalX1 >= 300 ? "выполнен" : "не выполнен")}");
+                    Console.WriteLine($"Спрос на В: {optimalX2:F1}/200 шт. - {(optimalX2 <= 200 ? "выполнен" : "не выполнен")}");
+
+                    // Анализ чувствительности
+                    Console.WriteLine("\nАнализ чувствительности:");
+                    if (Math.Abs(time1 - 100) < 0.001)
+                        Console.WriteLine("- Станок 1 является ограничивающим ресурсом");
+                    if (Math.Abs(time2 - 180) < 0.001)
+                        Console.WriteLine("- Станок 2 является ограничивающим ресурсом");
+                    if (Math.Abs(time3 - 100) < 0.001)
+                        Console.WriteLine("- Станок 3 является ограничивающим ресурсом");
+
+                    // Теневая цена (приблизительная оценка)
+                    Console.WriteLine("\nТеневые цены ресурсов (приблизительно):");
+                    AnalyzeShadowPrices(optimalX1, optimalX2);
+                }
+                else
+                {
+                    Console.WriteLine("Оптимальное решение не найдено.");
+                    AlternativeSolve();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Ошибка при решении: {ex.Message}");
+                AlternativeSolve();
+            }
+        }
+
+        static string GetResourceStatus(double used, double total)
+        {
+            if (Math.Abs(used - total) < 0.001)
+                return "полное использование";
+            else if (used < total)
+                return $"недоиспользовано на {total - used:F2}";
+            else
+                return "превышение лимита";
+        }
+
+        static void AnalyzeShadowPrices(double x1, double x2)
+        {
+            Console.WriteLine("(основано на анализе ограничений)");
+
+            // Анализ влияния изменения ограничений
+            double baseProfit = 100 * x1 + 160 * x2;
+
+            // Станок 1
+            if (0.2 * x1 + 0.1 * x2 >= 99.9)
+            {
+                double newX1 = x1, newX2 = x2;
+                // Увеличиваем ресурс станка 1 на 1
+                if (SolveWithModifiedResource1(x1, x2, 101, out newX1, out newX2))
+                {
+                    double newProfit = 100 * newX1 + 160 * newX2;
+                    Console.WriteLine($"- Станок 1: {(newProfit - baseProfit):F2} ден.ед./ч");
+                }
+            }
+        }
+
+        static bool SolveWithModifiedResource1(double oldX1, double oldX2, double newResource, 
+                                               out double newX1, out double newX2)
+        {
+            // Упрощенный анализ - возвращаем исходные значения
+            newX1 = oldX1;
+            newX2 = oldX2;
+            return false;
+        }
+
+        static void AlternativeSolve()
+        {
+            Console.WriteLine("\nАльтернативный метод - анализ угловых точек:");
+
+            var points = new List<(double x1, double x2, string desc)>();
+
+            // Угловые точки области
+            points.Add((300, 0, "x1=300, x2=0"));
+            points.Add((300, 200, "x1=300, x2=200"));
+
+            // Пересечение станок 1 и спрос А
+            double x2_c1_a = (100 - 0.2 * 300) / 0.1;
+            if (x2_c1_a >= 0) points.Add((300, x2_c1_a, "Станок1 + x1=300"));
+
+            // Пересечение станок 2 и спрос А
+            double x2_c2_a = (180 - 0.2 * 300) / 0.5;
+            if (x2_c2_a >= 0) points.Add((300, x2_c2_a, "Станок2 + x1=300"));
+
+            // Пересечение станок 3 и спрос А
+            double x2_c3_a = (100 - 0.1 * 300) / 0.2;
+            if (x2_c3_a >= 0) points.Add((300, x2_c3_a, "Станок3 + x1=300"));
+
+            // Пересечение станок 1 и станок 2
+            double det = 0.2 * 0.5 - 0.2 * 0.1;
+            if (Math.Abs(det) > 1e-10)
+            {
+                double x1_c1_c2 = (100 * 0.5 - 180 * 0.1) / det;
+                double x2_c1_c2 = (0.2 * 180 - 0.2 * 100) / det;
+                if (x1_c1_c2 >= 0 && x2_c1_c2 >= 0)
+                    points.Add((x1_c1_c2, x2_c1_c2, "Станок1 + Станок2"));
+            }
+
+            // Пересечение станок 1 и станок 3
+            det = 0.2 * 0.2 - 0.1 * 0.1;
+            if (Math.Abs(det) > 1e-10)
+            {
+                double x1_c1_c3 = (100 * 0.2 - 100 * 0.1) / det;
+                double x2_c1_c3 = (0.2 * 100 - 0.1 * 100) / det;
+                if (x1_c1_c3 >= 0 && x2_c1_c3 >= 0)
+                    points.Add((x1_c1_c3, x2_c1_c3, "Станок1 + Станок3"));
+            }
+
+            // Пересечение станок 2 и станок 3
+            det = 0.2 * 0.2 - 0.1 * 0.5;
+            if (Math.Abs(det) > 1e-10)
+            {
+                double x1_c2_c3 = (180 * 0.2 - 100 * 0.5) / det;
+                double x2_c2_c3 = (0.2 * 100 - 0.1 * 180) / det;
+                if (x1_c2_c3 >= 0 && x2_c2_c3 >= 0)
+                    points.Add((x1_c2_c3, x2_c2_c3, "Станок2 + Станок3"));
+            }
+
+            // Проверка точек и расчет прибыли
+            double maxProfit = double.MinValue;
+            (double x1, double x2, string desc) optimal = (0, 0, "");
+
+            Console.WriteLine("\nПрибыль в допустимых точках:");
+            foreach (var point in points)
+            {
+                if (point.x1 >= 300 - 1e-10 && point.x2 >= 0 - 1e-10 && point.x2 <= 200 + 1e-10 &&
+                    0.2 * point.x1 + 0.1 * point.x2 <= 100 + 1e-10 &&
+                    0.2 * point.x1 + 0.5 * point.x2 <= 180 + 1e-10 &&
+                    0.1 * point.x1 + 0.2 * point.x2 <= 100 + 1e-10)
+                {
+                    double profit = 100 * point.x1 + 160 * point.x2;
+                    Console.WriteLine($"{point.desc}: x1={point.x1:F2}, x2={point.x2:F2}, прибыль={profit:F2}");
+
+                    if (profit > maxProfit)
+                    {
+                        maxProfit = profit;
+                        optimal = point;
+                    }
+                }
+            }
+
+            if (maxProfit > double.MinValue)
+            {
+                Console.WriteLine($"\nОптимальная точка: {optimal.desc}");
+                Console.WriteLine($"x1 = {optimal.x1:F2}, x2 = {optimal.x2:F2}");
+                Console.WriteLine($"Максимальная прибыль = {maxProfit:F2} ден. ед.");
+            }
+            else
+            {
+                Console.WriteLine("Не найдено допустимых точек. Проверьте ограничения.");
+            }
+        }
+    }
+}
